@@ -209,7 +209,7 @@
   .tr-rgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
   .tr-rgrid3{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;margin-top:14px}
   @media (max-width:760px){ .tr-rgrid{grid-template-columns:1fr} }
-  .tr-top5r{display:grid;grid-template-columns:minmax(0,1.4fr) 1fr 34px;gap:8px;align-items:center;padding:5px 14px;font-size:12.5px}
+  .tr-top5r{display:grid;grid-template-columns:minmax(0,1.4fr) 1fr minmax(34px,auto);gap:8px;align-items:center;padding:5px 14px;font-size:12.5px}
   .tr-top5r .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .tr-top5r .bar, .tr-hbar{display:block;height:7px;background:var(--paper);border-radius:4px;overflow:hidden}
   .tr-top5r .bar i, .tr-hbar i{display:block;height:100%;background:var(--teal);border-radius:4px}
@@ -5383,6 +5383,8 @@ function trRenderReports(){
   function count(arr){ var m={}; arr.forEach(function(v){ if(v) m[v]=(m[v]||0)+1; }); return Object.keys(m).map(function(k){ return {n:k,c:m[k]}; }).sort(function(a,b){ return b.c-a.c||a.n.localeCompare(b.n); }); }
   var dests=count(trFlightDests(bks).filter(function(d){ return !(trHomeAirport(d.code)); }).map(function(d){ var p=trAirportPlace(d.code); return p?trLabel(p):d.code; }));
   var airlines=count(segs.map(function(s){ return s.airline; })), aircraft=count(segs.map(function(s){ return s.aircraft; }));
+  var alMi={}; segs.forEach(function(s){ if(s.airline&&s.distance_mi) alMi[s.airline]=(alMi[s.airline]||0)+s.distance_mi; });
+  var airlineMiles=Object.keys(alMi).map(function(k){ return {n:k,c:alMi[k]}; }).sort(function(a,b){ return b.c-a.c; });
   var airports=count([].concat.apply([],segs.map(function(s){ return [s.from_code,s.to_code]; }))).map(function(a){ return {n:trApLabel(a.n),c:a.c}; });
   var routes=count(segs.filter(function(s){ return s.from_code&&s.to_code; }).map(function(s){ return [s.from_code,s.to_code].sort().join(" ↔ "); }));
   // new countries by year (places + flight destinations, for the people selected above)
@@ -5416,7 +5418,7 @@ function trRenderReports(){
     (pKeys.length?pKeys.map(function(k){ var r=P[k]; return '<tr><td>'+(k==="__none"?'<span class="muted">Untagged</span>':esc(PN[k]))+'</td><td class="num">'+r.trips+'</td><td class="num">'+r.flights+'</td><td class="num">'+trN(r.miles)+'</td>'+
       '<td><span class="tr-hbar"><i style="width:'+(r.miles/maxMi*100).toFixed(1)+'%"></i></span></td><td class="num">'+(r.usd?trMoney(r.usd,"USD"):"—")+'</td><td class="num">'+(r.pts?trN(r.pts):"—")+'</td></tr>'; }).join("")
       :'<tr><td colspan="7" class="muted" style="text-align:left">No bookings match.</td></tr>')+'</table></div>';
-  var tops='<div class="tr-rgrid3">'+trTopList("Top destinations",dests)+trTopList("Airlines",airlines)+trTopList("Airports",airports)+trTopList("Routes",routes)+trTopList("Aircraft",aircraft)+'</div>';
+  var tops='<div class="tr-rgrid3">'+trTopList("Top destinations",dests)+trTopList("Airlines (flights)",airlines)+trTopList("Miles by airline",airlineMiles,trN)+trTopList("Airports",airports)+trTopList("Routes",routes)+trTopList("Aircraft",aircraft)+'</div>';
   var cy=Object.keys(byYr).sort(function(a,b){ return b-a; });
   var newco='<div class="tr-h">New countries by year</div><div class="panel">'+(cy.length||undated.length?cy.map(function(y){ return '<div class="tr-cyr"><b>'+y+'</b><span>'+byYr[y].sort().map(esc).join(", ")+'</span></div>'; }).join("")+
     (undated.length?'<div class="tr-cyr"><b class="muted">No year</b><span class="muted">'+undated.map(esc).join(", ")+'</span></div>':''):'<div class="muted" style="padding:14px">Nothing yet.</div>')+
