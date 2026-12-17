@@ -177,6 +177,8 @@
   .hday.today .hd{color:var(--ink)}
   .hc{font-size:11.5px;font-weight:600;border-radius:6px;padding:2px 6px;line-height:1.3}
   .hc-pay{background:var(--side);color:#fff}.hc-pull{background:#DDE8E3;color:var(--side)}.hc-end{background:var(--rust-soft);color:#8C2F1C}
+  .hc-gold{background:var(--gold-soft);color:#7A5512}.hc-blue{background:#DCE6F5;color:#1F4E8C}.hc-note{background:#ECE6DA;color:var(--ink)}
+  .calrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--paper)}
   .hcols{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start;margin-top:16px}
   .hmain{flex:999 1 520px;min-width:0;display:flex;flex-direction:column;gap:14px}
   .hrail{flex:1 1 290px;min-width:0;display:flex;flex-direction:column;gap:14px}
@@ -433,6 +435,14 @@
         <button class="primary" data-claim="Jared" style="width:auto;padding:12px 26px">Jared</button>
         <button class="primary" data-claim="Kayla" style="width:auto;padding:12px 26px">Kayla</button>
       </div>
+    </div>
+  </div>
+  <!-- CALENDAR ITEMS (v2) -->
+  <div id="calModal" class="hidden" style="position:fixed;inset:0;background:rgba(18,35,46,.45);display:flex;align-items:flex-start;justify-content:center;padding:18px;overflow-y:auto;z-index:80">
+    <div class="card" style="width:100%;max-width:540px;padding:22px;margin-top:30px">
+      <div class="row between" style="margin-bottom:10px"><span style="font-family:var(--serif);font-size:22px;font-weight:700">Calendar</span>
+        <button id="calClose" class="btn" style="padding:4px 10px">&times;</button></div>
+      <div id="calBody"></div>
     </div>
   </div>
   <!-- PERSONAL SETTINGS (v2) -->
@@ -3769,7 +3779,9 @@ function renderReceipts(){
         '<div style="margin-top:5px">'+flag+'</div>'+
       '</span>'+
       '<span style="text-align:right"><div class="num" style="font-weight:800;font-size:14px">'+fmt(r.amount)+'</div>'+
-        (isOpen?'<button class="btn rcEdit" data-id="'+esc(r.id)+'" style="margin-top:6px;padding:4px 10px;font-size:11.5px">Edit</button>':'')+
+        '<div class="row" style="gap:5px;justify-content:flex-end;margin-top:6px">'+
+          (isOpen?'<button class="btn rcEdit" data-id="'+esc(r.id)+'" style="padding:4px 10px;font-size:11.5px">Edit</button>':'')+
+          '<button class="btn rcDelRow" data-id="'+esc(r.id)+'" style="padding:4px 10px;font-size:11.5px;color:var(--rust)">Delete</button></div>'+
       '</span></div>';
   }
 
@@ -3814,6 +3826,16 @@ function rcWire(){
   if($("rcCancel")) $("rcCancel").addEventListener("click",function(){ rcForm=rcBlankForm(); rcScan={}; renderReceipts(); });
   if($("rcDel")) $("rcDel").addEventListener("click",rcDelete);
   if($("rcTogMatched")) $("rcTogMatched").addEventListener("click",function(){ rcShowMatched=!rcShowMatched; renderReceipts(); });
+  document.querySelectorAll(".rcDelRow").forEach(function(b){ b.addEventListener("click",async function(){
+    var id=this.getAttribute("data-id"), r=null;
+    for(var k=0;k<receipts.length;k++) if(receipts[k].id===id) r=receipts[k];
+    if(!r || !confirm("Delete "+(r.merchant||"this purchase")+" "+fmt(r.amount)+"?")) return;
+    this.disabled=true;
+    var res=await fetch(SUPABASE_URL+"/rest/v1/receipts?id=eq."+id,{method:"DELETE",headers:headers({Prefer:"return=minimal"})});
+    if(!res.ok) return toast("Couldn\u2019t delete ("+res.status+")");
+    if(rcForm && rcForm.id===id){ rcForm=rcBlankForm(); rcScan={}; }
+    toast("Deleted"); await loadReceipts(); draw();
+  }); });
   var eds=document.querySelectorAll(".rcEdit");
   for(var e=0;e<eds.length;e++) eds[e].addEventListener("click",function(){
     var id=this.getAttribute("data-id"), r=null;
@@ -5997,12 +6019,14 @@ function renderHome(){
     var ds=addDays(wkStart,i), dd=new Date(ds+"T12:00:00"), chips='';
     if(pays.indexOf(ds)>=0) chips+='<span class="hc hc-pay">Payday</span>';
     if(pays.indexOf(addDays(ds,1))>=0) chips+='<span class="hc hc-pull">Barclays pull</span>';
+    calItemsOn(ds).forEach(function(it){ chips+='<span class="hc '+(CAL_COLORS[it.color]||CAL_COLORS.note).cls+'">'+esc(it.label)+'</span>'; });
     ofActive.forEach(function(o){ if(o.expires===ds) chips+='<span class="hc hc-end">'+esc(o.merchant)+' offer ends</span>'; });
     crActive.forEach(function(c){ if(c.expires===ds) chips+='<span class="hc hc-end">'+esc(c.name)+' expires</span>'; });
     strip+='<div class="hday'+(ds===today?' today':'')+'"><span class="hd">'+DAY_SHORT[dd.getDay()]+' '+dd.getDate()+(ds===today?' \u00b7 today':'')+'</span>'+chips+'</div>';
   }
-  var setPay = setting("payday_anchor",null) ? '' :
-    '<button class="linkbtn" id="hSetPay">Set your payday so it shows here</button>';
+  var setPay = '<div class="row wrapf" style="gap:14px">'+(setting("payday_anchor",null) ? '' :
+    '<button class="linkbtn" id="hSetPay">Set your payday so it shows here</button>')+
+    '<button class="linkbtn" id="hEditCal">Edit calendar</button></div>';
 
   // pay cards task
   var payRows=cardsShown.slice(0,6).map(function(c){
@@ -6067,6 +6091,7 @@ function renderHome(){
 
   $("homeBody").querySelectorAll("[data-go]").forEach(function(b){ b.addEventListener("click",function(){ setActiveTab(this.getAttribute("data-go")); }); });
   if($("hMrImport")) $("hMrImport").addEventListener("click",function(){ setActiveTab("txns"); openImport(); });
+  if($("hEditCal")) $("hEditCal").addEventListener("click",openCal);
   if($("hSetPay")) $("hSetPay").addEventListener("click",async function(){
     var v=prompt("Date of any recent DPD payday (YYYY-MM-DD). Paydays repeat every 2 weeks from there:", "");
     if(v && /^\d{4}-\d{2}-\d{2}$/.test(v.trim())){ if(await saveSetting("payday_anchor",v.trim())) renderHome(); }
@@ -6311,6 +6336,75 @@ $("prefsClose").addEventListener("click",function(){ applyPrefs(myPrefs()); $("p
 $("prefsModal").addEventListener("click",function(e){ if(e.target===this){ applyPrefs(myPrefs()); this.classList.add("hidden"); } });
 document.querySelectorAll("[data-claim]").forEach(function(b){ b.addEventListener("click",function(){ claimMe(this.getAttribute("data-claim")); }); });
 applyPrefs(myPrefs());
+
+/* ---------- CALENDAR ITEMS (week strip on Home) ---------- */
+var CAL_COLORS={pay:{cls:"hc-pay",name:"Dark"}, pull:{cls:"hc-pull",name:"Green"}, gold:{cls:"hc-gold",name:"Gold"},
+  blue:{cls:"hc-blue",name:"Blue"}, end:{cls:"hc-end",name:"Red"}, note:{cls:"hc-note",name:"Gray"}};
+var CAL_RULES={biweekly:"Every other week", weekly:"Every week", monthly:"Every month (same date)", once:"Just once"};
+function calItems(){ return setting("cal_items",[]) || []; }
+function calHits(it, ds){
+  if(!it.start || ds<it.start) return false;
+  if(it.rule==="once") return ds===it.start;
+  if(it.rule==="weekly"||it.rule==="biweekly"){
+    var step=it.rule==="weekly"?7:14;
+    var diff=Math.round((new Date(ds+"T12:00:00")-new Date(it.start+"T12:00:00"))/86400000);
+    return diff%step===0;
+  }
+  if(it.rule==="monthly"){
+    var want=+it.start.slice(8,10), d=new Date(ds+"T12:00:00");
+    var last=new Date(d.getFullYear(), d.getMonth()+1, 0).getDate();
+    return d.getDate()===Math.min(want,last);
+  }
+  return false;
+}
+function calItemsOn(ds){ return calItems().filter(function(it){ return (!it.who || it.who==="both" || !me || it.who===me) && calHits(it,ds); }); }
+function openCal(){ renderCal(); $("calModal").classList.remove("hidden"); }
+function renderCal(){
+  var items=calItems(), pay=setting("payday_anchor",null);
+  var opt=function(obj,sel,key){ return Object.keys(obj).map(function(k){ return '<option value="'+k+'"'+(k===sel?' selected':'')+'>'+esc(key?obj[k][key]:obj[k])+'</option>'; }).join(""); };
+  $("calBody").innerHTML=
+    '<div class="muted" style="font-size:13px;line-height:1.5;margin-bottom:8px">Items here show in the week strip on Home.</div>'+
+    '<div class="calrow"><span><span class="hc hc-pay">Payday</span> <span class="hc hc-pull">Barclays pull</span><div class="muted" style="margin-top:4px">'+
+      (pay?'Every other Friday, counting from '+esc(shortDate(pay)):'Not set yet')+' \u00b7 built in</div></span>'+
+      '<button class="btn" id="calPay" style="padding:4px 10px;font-size:12px">'+(pay?'Change':'Set')+'</button></div>'+
+    items.map(function(it){
+      return '<div class="calrow"><span><span class="hc '+(CAL_COLORS[it.color]||CAL_COLORS.note).cls+'">'+esc(it.label)+'</span>'+
+        '<div class="muted" style="margin-top:4px">'+esc(CAL_RULES[it.rule]||"")+', from '+esc(shortDate(it.start))+
+        (it.who&&it.who!=="both"?' \u00b7 only '+esc(it.who):'')+'</div></span>'+
+        '<button class="btn calDel" data-id="'+esc(it.id)+'" style="padding:4px 10px;font-size:12px;color:var(--rust)">Delete</button></div>';
+    }).join("")+
+    '<div style="border-top:1px solid var(--line);margin-top:6px;padding-top:14px">'+
+      '<div class="label">Add an item</div>'+
+      '<input id="calLabel" class="field" placeholder="e.g. Food budget reset" maxlength="40">'+
+      '<div class="rc-grid">'+
+        '<div><div class="label">Repeats</div><select id="calRule" class="field">'+opt(CAL_RULES,"biweekly")+'</select></div>'+
+        '<div><div class="label">First date</div><input id="calStart" class="field" type="date" value="'+esc(pay||localDate())+'"></div>'+
+        '<div><div class="label">Color</div><select id="calColor" class="field">'+opt(CAL_COLORS,"gold","name")+'</select></div>'+
+        '<div><div class="label">Show for</div><select id="calWho" class="field"><option value="both">Both of us</option><option value="Jared">Jared</option><option value="Kayla">Kayla</option></select></div>'+
+      '</div>'+
+      '<button id="calAdd" class="primary">Add to calendar</button>'+
+    '</div>';
+  $("calAdd").addEventListener("click",async function(){
+    var label=$("calLabel").value.trim(), start=$("calStart").value;
+    if(!label) return toast("Give it a name");
+    if(!start) return toast("Pick the first date");
+    var list=calItems().slice();
+    list.push({id:"c"+Date.now(), label:label, rule:$("calRule").value, start:start, color:$("calColor").value, who:$("calWho").value});
+    if(await saveSetting("cal_items",list)){ toast("Added"); renderCal(); if(tab==="home") renderHome(); }
+  });
+  $("calBody").querySelectorAll(".calDel").forEach(function(b){ b.addEventListener("click",async function(){
+    var id=this.getAttribute("data-id");
+    var list=calItems().filter(function(it){ return it.id!==id; });
+    if(await saveSetting("cal_items",list)){ renderCal(); if(tab==="home") renderHome(); }
+  }); });
+  $("calPay").addEventListener("click",async function(){
+    var v=prompt("Date of any recent DPD payday (YYYY-MM-DD). Paydays repeat every 2 weeks from there:", pay||"");
+    if(v && /^\d{4}-\d{2}-\d{2}$/.test(v.trim())){ if(await saveSetting("payday_anchor",v.trim())){ renderCal(); if(tab==="home") renderHome(); } }
+    else if(v) toast("Use the format 2026-12-18");
+  });
+}
+$("calClose").addEventListener("click",function(){ $("calModal").classList.add("hidden"); });
+$("calModal").addEventListener("click",function(e){ if(e.target===this) this.classList.add("hidden"); });
 
 /* ================= V2: MAXREWARDS (import + Rewards page) ================= */
 var MR_FEE_RX=/MEMBER(SHIP)? FEE|ANNUAL FEE|INTEREST CHARGE|LATE (PAYMENT )?FEE|FOREIGN TRANSACTION FEE|RETURNED PAYMENT/i;
