@@ -178,6 +178,21 @@
   .hc{font-size:11.5px;font-weight:600;border-radius:6px;padding:2px 6px;line-height:1.3}
   .hc-pay{background:var(--side);color:#fff}.hc-pull{background:#DDE8E3;color:var(--side)}.hc-end{background:var(--rust-soft);color:#8C2F1C}
   .hc-gold{background:var(--gold-soft);color:#7A5512}.hc-blue{background:#DCE6F5;color:#1F4E8C}.hc-note{background:#ECE6DA;color:var(--ink)}
+
+  button.hweek{width:100%;padding:0;font:inherit;text-align:left;cursor:pointer}
+  button.hweek:hover{border-color:var(--teal)}
+  .mgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;background:var(--line);border:2px solid var(--line);border-radius:12px;overflow:hidden}
+  .mgrid .mh{background:var(--paper);font-size:11.5px;font-weight:700;color:var(--ink-soft);padding:6px 8px;text-transform:uppercase;letter-spacing:.8px}
+  .mday{background:var(--card);min-height:92px;padding:6px 7px;display:flex;flex-direction:column;gap:3px;font-size:13px;min-width:0}
+  .mday .hd{font-weight:600;color:var(--ink-soft)}
+  .mday.out{background:var(--paper)} .mday.out .hd{opacity:.55}
+  .mday.today{background:#fff;box-shadow:inset 0 0 0 2.5px var(--clay)} .mday.today .hd{color:var(--ink)}
+  .mday .hc{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  @media (max-width:820px){
+    .mday{min-height:64px;padding:4px 3px}
+    .mday .hc{font-size:9.5px;padding:1px 3px}
+    .mgrid .mh{padding:5px 3px;font-size:10px;letter-spacing:0}
+  }
   .calrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--paper)}
   .hcols{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start;margin-top:16px}
   .hmain{flex:999 1 520px;min-width:0;display:flex;flex-direction:column;gap:14px}
@@ -435,6 +450,24 @@
         <button class="primary" data-claim="Jared" style="width:auto;padding:12px 26px">Jared</button>
         <button class="primary" data-claim="Kayla" style="width:auto;padding:12px 26px">Kayla</button>
       </div>
+    </div>
+  </div>
+  <!-- MONTH VIEW (v2) -->
+  <div id="monthModal" class="hidden" style="position:fixed;inset:0;background:rgba(18,35,46,.45);display:flex;align-items:flex-start;justify-content:center;padding:18px 12px;overflow-y:auto;z-index:80">
+    <div class="card" style="width:100%;max-width:980px;padding:18px;margin-top:20px">
+      <div class="row between wrapf" style="gap:10px;margin-bottom:12px">
+        <div class="row" style="gap:8px">
+          <button id="mPrev" class="btn" aria-label="Previous month" style="padding:6px 12px">&#8249;</button>
+          <span id="mTitle" style="font-family:var(--serif);font-size:24px;font-weight:700;min-width:190px;text-align:center"></span>
+          <button id="mNext" class="btn" aria-label="Next month" style="padding:6px 12px">&#8250;</button>
+          <button id="mToday" class="btn" style="padding:6px 12px">Today</button>
+        </div>
+        <div class="row" style="gap:8px">
+          <button id="mEdit" class="btn" style="padding:6px 12px">Edit calendar</button>
+          <button id="mClose" class="btn" aria-label="Minimize" title="Minimize" style="padding:6px 12px">&#8212; Minimize</button>
+        </div>
+      </div>
+      <div id="mGrid"></div>
     </div>
   </div>
   <!-- CALENDAR ITEMS (v2) -->
@@ -6026,7 +6059,7 @@ function renderHome(){
   }
   var setPay = '<div class="row wrapf" style="gap:14px">'+(setting("payday_anchor",null) ? '' :
     '<button class="linkbtn" id="hSetPay">Set your payday so it shows here</button>')+
-    '<button class="linkbtn" id="hEditCal">Edit calendar</button></div>';
+    '<button class="linkbtn" id="hMonth">See the whole month</button><button class="linkbtn" id="hEditCal">Edit calendar</button></div>';
 
   // pay cards task
   var payRows=cardsShown.slice(0,6).map(function(c){
@@ -6085,13 +6118,15 @@ function renderHome(){
   $("homeBody").innerHTML=
     '<button class="hreceipt phone-only" data-go="receipts"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>'+
       '<span>Add a receipt<br><small>Snap it right after you buy</small></span></button>'+
-    '<section class="hweek" aria-label="This week">'+strip+'</section>'+setPay+
+    '<button class="hweek" id="hWeek" aria-label="This week. Open the whole month" title="Open the whole month">'+strip+'</button>'+setPay+
     '<div class="hcols"><div class="hmain">'+payTask+reconTask+rcTask+'</div>'+
     '<div class="hrail">'+alHtml+ofHtml+crHtml+owedHtml+'</div></div>';
 
   $("homeBody").querySelectorAll("[data-go]").forEach(function(b){ b.addEventListener("click",function(){ setActiveTab(this.getAttribute("data-go")); }); });
   if($("hMrImport")) $("hMrImport").addEventListener("click",function(){ setActiveTab("txns"); openImport(); });
   if($("hEditCal")) $("hEditCal").addEventListener("click",openCal);
+  $("hWeek").addEventListener("click",function(){ openMonth(); });
+  $("hMonth").addEventListener("click",function(){ openMonth(); });
   if($("hSetPay")) $("hSetPay").addEventListener("click",async function(){
     var v=prompt("Date of any recent DPD payday (YYYY-MM-DD). Paydays repeat every 2 weeks from there:", "");
     if(v && /^\d{4}-\d{2}-\d{2}$/.test(v.trim())){ if(await saveSetting("payday_anchor",v.trim())) renderHome(); }
@@ -6336,6 +6371,57 @@ $("prefsClose").addEventListener("click",function(){ applyPrefs(myPrefs()); $("p
 $("prefsModal").addEventListener("click",function(e){ if(e.target===this){ applyPrefs(myPrefs()); this.classList.add("hidden"); } });
 document.querySelectorAll("[data-claim]").forEach(function(b){ b.addEventListener("click",function(){ claimMe(this.getAttribute("data-claim")); }); });
 applyPrefs(myPrefs());
+
+/* ---------- MONTH VIEW (pops out from the week strip) ---------- */
+var monthCur=null;
+function dayChips(ds, pays){
+  var chips='';
+  if(pays.indexOf(ds)>=0) chips+='<span class="hc hc-pay">Payday</span>';
+  if(pays.indexOf(addDays(ds,1))>=0) chips+='<span class="hc hc-pull">Barclays pull</span>';
+  calItemsOn(ds).forEach(function(it){ chips+='<span class="hc '+(CAL_COLORS[it.color]||CAL_COLORS.note).cls+'" title="'+esc(it.label)+'">'+esc(it.label)+'</span>'; });
+  offers.forEach(function(o){ if(!o.used && o.expires===ds) chips+='<span class="hc hc-end" title="'+esc(o.merchant)+' offer ends">'+esc(o.merchant)+' offer ends</span>'; });
+  credits.forEach(function(c){ if(!c.used && c.expires===ds && (!c.person || c.person!==otherSpouse())) chips+='<span class="hc hc-end" title="'+esc(c.name)+' expires">'+esc(c.name)+' expires</span>'; });
+  return chips;
+}
+function openMonth(){ monthCur=localDate().slice(0,7); renderMonth(); $("monthModal").classList.remove("hidden"); }
+function closeMonth(){ $("monthModal").classList.add("hidden"); }
+function shiftMonth(n){
+  var y=+monthCur.slice(0,4), m=+monthCur.slice(5,7)-1+n;
+  y+=Math.floor(m/12); m=((m%12)+12)%12;
+  monthCur=y+"-"+("0"+(m+1)).slice(-2); renderMonth();
+}
+function renderMonth(){
+  var today=localDate(), first=monthCur+"-01", fd=new Date(first+"T12:00:00");
+  var start=addDays(first,-fd.getDay());
+  var lastDay=new Date(fd.getFullYear(), fd.getMonth()+1, 0).getDate();
+  var end=monthCur+"-"+("0"+lastDay).slice(-2), ed=new Date(end+"T12:00:00");
+  end=addDays(end,6-ed.getDay());
+  var pays=paydays(addDays(start,-1), addDays(end,1));
+  $("mTitle").textContent=MON_LONG[fd.getMonth()]+" "+fd.getFullYear();
+  var html='<div class="mgrid">'+DAY_SHORT.map(function(d){ return '<div class="mh">'+d+'</div>'; }).join("");
+  for(var ds=start; ds<=end; ds=addDays(ds,1)){
+    var dd=new Date(ds+"T12:00:00"), out=ds.slice(0,7)!==monthCur;
+    html+='<div class="mday'+(out?' out':'')+(ds===today?' today':'')+'" data-ds="'+ds+'" style="cursor:pointer"><span class="hd">'+dd.getDate()+'</span>'+dayChips(ds,pays)+'</div>';
+  }
+  $("mGrid").innerHTML=html+'</div><div id="mDetail" style="margin-top:10px"></div>'+
+    (setting("payday_anchor",null)?'':'<div class="muted" style="margin-top:10px">Set your payday under <b>Edit calendar</b> to see paydays and Barclays pulls here.</div>');
+}
+$("mGrid").addEventListener("click",function(e){
+  var d=e.target.closest(".mday"); if(!d) return;
+  var ds=d.getAttribute("data-ds"), pays=paydays(addDays(ds,-1),addDays(ds,1)), dt=new Date(ds+"T12:00:00");
+  var chips=dayChips(ds,pays);
+  $("mDetail").innerHTML='<div class="card" style="padding:10px 14px;display:flex;flex-wrap:wrap;gap:6px;align-items:center">'+
+    '<b style="margin-right:6px">'+DAY_SHORT[dt.getDay()]+', '+MON_LONG[dt.getMonth()]+' '+dt.getDate()+'</b>'+
+    (chips?chips.replace(/white-space:nowrap/g,""):'<span class="muted">Nothing on this day</span>')+'</div>';
+  $("mDetail").querySelectorAll(".hc").forEach(function(c){ c.style.whiteSpace="normal"; });
+});
+$("mPrev").addEventListener("click",function(){ shiftMonth(-1); });
+$("mNext").addEventListener("click",function(){ shiftMonth(1); });
+$("mToday").addEventListener("click",function(){ monthCur=localDate().slice(0,7); renderMonth(); });
+$("mClose").addEventListener("click",closeMonth);
+$("mEdit").addEventListener("click",function(){ closeMonth(); openCal(); });
+$("monthModal").addEventListener("click",function(e){ if(e.target===this) closeMonth(); });
+document.addEventListener("keydown",function(e){ if(e.key==="Escape" && !$("monthModal").classList.contains("hidden")) closeMonth(); });
 
 /* ---------- CALENDAR ITEMS (week strip on Home) ---------- */
 var CAL_COLORS={pay:{cls:"hc-pay",name:"Dark"}, pull:{cls:"hc-pull",name:"Green"}, gold:{cls:"hc-gold",name:"Gold"},
