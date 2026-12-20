@@ -193,6 +193,12 @@
     .mday .hc{font-size:9.5px;padding:1px 3px}
     .mgrid .mh{padding:5px 3px;font-size:10px;letter-spacing:0}
   }
+  .tr-seats{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-bottom:6px}
+  .tr-seatbox{display:flex;flex-direction:column;gap:3px;font-size:12.5px;font-weight:600}
+  .tr-seatbox .field{margin:0;text-transform:uppercase}
+  .tr-loose{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12.5px;background:var(--gold-soft);border-radius:9px;padding:7px 10px;margin-bottom:6px}
+  .tr-wma{display:flex;height:10px;border-radius:99px;overflow:hidden;background:var(--line)}
+  .tr-wma i{display:block;height:100%}
   .calrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--paper)}
   .hcols{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start;margin-top:16px}
   .hmain{flex:999 1 520px;min-width:0;display:flex;flex-direction:column;gap:14px}
@@ -5235,7 +5241,7 @@ function trNum(v){ var n=parseFloat(String(v==null?"":v).replace(/[^0-9.]/g,""))
 var TR_CABINS=[["","—"],["economy","Economy"],["premium","Premium economy"],["business","Business"],["first","First"]];
 var TR_THROUGH=["Airline website / app","Chase Travel","Capital One Travel","Amex Travel","Citi Travel","Expedia","Priceline","Booking.com","Kayak","Travel agent","Military travel (DTS / SATO)","Partner award booking"];
 function trBlankSeg(prev){ return {id:null,date:prev?prev.date:"",year:prev?prev.year:"",airline:prev?prev.airline:"",airline_code:prev?prev.airline_code:"",flight_no:"",
-  from:prev?prev.to:"",to:"",aircraft:"",cabin:prev?prev.cabin:"",seat:"",note:""}; }
+  from:prev?prev.to:"",to:"",aircraft:"",cabin:prev?prev.cabin:"",seat:"",seats:{},note:""}; }
 function trBlankBooking(){ return {id:null,conf:"",ticket:"",through:"",bdate:"",people:trWho==="all"?[]:[trWho],free:[],tags:[],cash:"",cur:"USD",pts:"",prog:"",note:"",segs:[trBlankSeg()],removed:[]}; }
 // Share of a booking's price that belongs to one person: split among the travelers who paid (lap infants etc. = 0).
 function trPayers(b){ var free=b.free_people||[]; return (b.people||[]).filter(function(n){ return free.indexOf(n)<0; }); }
@@ -5277,8 +5283,8 @@ function trRenderFlights(){
         '<div><div class="label">Flight #</div><input id="sgNo'+i+'" class="field" placeholder="DL 1234" value="'+esc(g.flight_no)+'"></div>'+
         '<div class="tr-search"><div class="label">Aircraft</div><input id="sgCraft'+i+'" class="field" autocomplete="off" placeholder="Boeing 737…" value="'+esc(g.aircraft)+'"><div id="sgCraftS'+i+'" class="tr-sug hidden"></div></div>'+
         '<div><div class="label">Cabin</div><select id="sgCabin'+i+'" class="field">'+TR_CABINS.map(function(c){ return '<option value="'+c[0]+'"'+(c[0]===g.cabin?" selected":"")+'>'+c[1]+'</option>'; }).join("")+'</select></div>'+
-        '<div><div class="label">Seat</div><input id="sgSeat'+i+'" class="field" placeholder="23A" value="'+esc(g.seat)+'"></div>'+
-      '</div></div>'; }).join("");
+        (F.people.length?'':'<div><div class="label">Seat</div><input id="sgSeat'+i+'" class="field" placeholder="23A" value="'+esc(g.seat)+'"></div>')+
+      '</div>'+trSeatBoxes(F,g,i)+'</div>'; }).join("");
   var form='<div class="panel" style="padding:14px 16px"><div class="row between wrapf" style="margin-bottom:10px;gap:6px"><div class="panel-title">'+(F.id?"Edit booking":"Log a booking")+'</div>'+
     '<div class="muted">One booking = one ticket / confirmation. Every field is optional.</div></div>'+
     '<div class="label">Who’s on this booking</div><div class="row wrapf" style="gap:6px;margin-bottom:12px">'+TR_PEOPLE.map(function(x){ var on=F.people.indexOf(x.n)>=0;
@@ -5343,7 +5349,8 @@ function trRenderFlights(){
         '<button class="btn" data-bke="'+b.id+'" style="padding:4px 9px;font-size:11.5px">edit</button></div></div>'+
         ss.map(function(s){ return '<div class="tr-fl2"><span>'+esc(trFlightWhen(s))+'</span><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(s.airline||"—")+(s.flight_no?' <span class="muted">'+esc(s.flight_no)+'</span>':'')+'</span>'+
           '<span>'+((s.from_code||s.to_code)?esc(s.from_code||"?")+' → '+esc(s.to_code||"?"):'<span class="muted">route not logged</span>')+'</span>'+
-          '<span class="muted c-x">'+esc([s.aircraft,trCabinLabel(s.cabin)==="—"?"":trCabinLabel(s.cabin),s.seat?"seat "+s.seat:""].filter(Boolean).join(" · "))+'</span>'+
+          '<span class="muted c-x">'+esc([s.aircraft,trCabinLabel(s.cabin)==="—"?"":trCabinLabel(s.cabin),
+            trSeatList(s.seats).length?"seats "+trSeatList(s.seats).map(function(n){ return n+" "+s.seats[n]; }).join(", "):"",s.seat?"seat "+s.seat:""].filter(Boolean).join(" · "))+'</span>'+
           '<span class="num" style="text-align:right">'+(s.distance_mi?trN(s.distance_mi):"")+'</span></div>'; }).join("")+'</div>'; }).join("")
     :'<div class="panel"><div class="muted" style="padding:14px">No flights yet'+(trWho==="all"?"":" for "+esc(trWho))+'.</div></div>');
   host.innerHTML=form+'<div style="margin-top:4px">'+stats+'</div>'+clouds+trCostSection(bks)+log;
@@ -5384,7 +5391,8 @@ function trWireFlights(){
     F.conf=$("bkConf").value; F.ticket=$("bkTicket").value; F.through=$("bkThrough").value; F.bdate=$("bkDate").value;
     F.cash=$("ffCash").value; F.cur=$("ffCur").value; F.pts=$("ffPts").value; F.prog=$("ffProg").value; F.note=$("ffNote").value;
     F.segs.forEach(function(g,i){ g.date=$("sgDate"+i).value; g.year=$("sgYear"+i).value.replace(/\D/g,""); g.flight_no=$("sgNo"+i).value; g.aircraft=$("sgCraft"+i).value;
-      g.cabin=$("sgCabin"+i).value; g.seat=$("sgSeat"+i).value; var t=$("sgAir"+i).value.trim(); if(t!==g.airline){ g.airline=t; g.airline_code=""; }
+      g.cabin=$("sgCabin"+i).value; if($("sgSeat"+i)) g.seat=$("sgSeat"+i).value; var t=$("sgAir"+i).value.trim(); if(t!==g.airline){ g.airline=t; g.airline_code=""; }
+      g.seats=g.seats||{}; document.querySelectorAll('[data-seati="'+i+'"]').forEach(function(inp){ g.seats[inp.getAttribute("data-seatp")]=inp.value; });
       ["From","To"].forEach(function(w){ var v=$("sg"+w+i).value.trim().toUpperCase(), k=w.toLowerCase(); if(!v) g[k]=""; else if(/^[A-Z]{3}$/.test(v)) g[k]=v; }); });
   }
   F.segs.forEach(function(g,i){
@@ -5394,11 +5402,14 @@ function trWireFlights(){
     trSuggest($("sgFrom"+i),$("sgFromS"+i),trAirportSearch,function(it){ keep(); g.from=it.code; trRenderFlights(); });
     trSuggest($("sgTo"+i),$("sgToS"+i),trAirportSearch,function(it){ keep(); g.to=it.code; trRenderFlights(); });
   });
+  document.querySelectorAll("[data-seatgive]").forEach(function(b){ b.addEventListener("click",function(){ keep();
+    var p=this.getAttribute("data-seatgive").split("|"), g=F.segs[+p[0]];
+    g.seats=g.seats||{}; if(!String(g.seats[p[1]]||"").trim()) g.seats[p[1]]=g.seat; g.seat=""; trRenderFlights(); }); });
   document.querySelectorAll("[data-sgdel]").forEach(function(b){ b.addEventListener("click",function(){ keep(); var i=+this.getAttribute("data-sgdel"), g=F.segs[i];
     if(g.id) F.removed.push(g.id); F.segs.splice(i,1); trRenderFlights(); }); });
   $("sgAdd").addEventListener("click",function(){ keep(); F.segs.push(trBlankSeg(F.segs[F.segs.length-1])); trRenderFlights(); });
   $("sgRet").addEventListener("click",function(){ keep(); var out=F.segs.slice();
-    for(var i=out.length-1;i>=0;i--){ var s=out[i]; F.segs.push({id:null,date:"",year:s.date?s.date.slice(0,4):s.year,airline:s.airline,airline_code:s.airline_code,flight_no:"",from:s.to,to:s.from,aircraft:"",cabin:s.cabin,seat:"",note:""}); }
+    for(var i=out.length-1;i>=0;i--){ var s=out[i]; F.segs.push({id:null,date:"",year:s.date?s.date.slice(0,4):s.year,airline:s.airline,airline_code:s.airline_code,flight_no:"",from:s.to,to:s.from,aircraft:"",cabin:s.cabin,seat:"",seats:{},note:""}); }
     trRenderFlights(); toast("Return flights added — fill in dates and flight numbers"); });
   document.querySelectorAll("[data-ffp]").forEach(function(b){ b.addEventListener("click",function(){ keep(); var n=this.getAttribute("data-ffp"), i=F.people.indexOf(n);
     if(i>=0){ F.people.splice(i,1); var j=F.free.indexOf(n); if(j>=0) F.free.splice(j,1); } else F.people.push(n); trRenderFlights(); }); });
@@ -5420,11 +5431,24 @@ function trEditBooking(id){
   trFF={id:b.id,conf:b.confirmation||"",ticket:b.ticket_no||"",through:b.booked_through||"",bdate:b.booking_date||"",people:(b.people||[]).slice(),free:(b.free_people||[]).slice(),hadFree:!!(b.free_people||[]).length,tags:trBkTags(b).slice(),hadTags:trBkTags(b).length>0,
     cash:b.cash_amount!=null?String(b.cash_amount):"",cur:b.cash_currency||"USD",pts:b.points_amount!=null?String(b.points_amount):"",prog:b.points_program||"",note:b.note||"",removed:[],
     segs:(trBkSegs[b.id]||[]).map(function(s){ return {id:s.id,date:s.flight_date||"",year:s.flight_year?String(s.flight_year):"",airline:s.airline||"",airline_code:s.airline_code||"",
-      flight_no:s.flight_no||"",from:s.from_code||"",to:s.to_code||"",aircraft:s.aircraft||"",cabin:s.cabin||"",seat:s.seat||"",note:s.note||""}; })};
+      flight_no:s.flight_no||"",from:s.from_code||"",to:s.to_code||"",aircraft:s.aircraft||"",cabin:s.cabin||"",seat:s.seat||"",
+      seats:Object.assign({},s.seats||{}),hadSeats:!!(s.seats&&Object.keys(s.seats).length),note:s.note||""}; })};
   if(!trFF.segs.length) trFF.segs=[trBlankSeg()];
+  if(trFF.people.length===1) trFF.segs.forEach(function(g){ var n=trFF.people[0]; if(g.seat && !String((g.seats||{})[n]||"").trim()){ g.seats=g.seats||{}; g.seats[n]=g.seat; g.seat=""; } });
   trRenderFlights(); window.scrollTo({top:$("trFlightView").offsetTop-10,behavior:"smooth"});
 }
-function trSegFilled(g){ return !!(g.date||g.year||g.airline||g.flight_no||g.from||g.to||g.aircraft||g.seat||g.cabin); }
+function trSegFilled(g){ return !!(g.date||g.year||g.airline||g.flight_no||g.from||g.to||g.aircraft||g.seat||g.cabin||trSeatList(g.seats).length); }
+function trSeatList(m){ return Object.keys(m||{}).filter(function(k){ return String(m[k]||"").trim(); }); }
+function trSeatBoxes(F,g,i){
+  if(!F.people.length) return '';
+  g.seats=g.seats||{};
+  var loose=(g.seat||"").trim();
+  return '<div class="label" style="margin-top:4px">Seats</div><div class="tr-seats">'+F.people.map(function(n){
+      return '<label class="tr-seatbox"><span class="tr-pc"><i style="background:'+trColor(n)+'"></i>'+esc(n)+'</span>'+
+        '<input class="field" data-seatp="'+esc(n)+'" data-seati="'+i+'" placeholder="23A" maxlength="5" value="'+esc(g.seats[n]||"")+'"></label>'; }).join("")+'</div>'+
+    (loose?'<div class="tr-loose"><span>Seat <b>'+esc(loose)+'</b> is saved without a traveler. Whose was it?</span>'+
+      F.people.map(function(n){ return '<button class="chip" data-seatgive="'+i+'|'+esc(n)+'" style="padding:3px 10px;font-size:11.5px">'+esc(n)+'</button>'; }).join("")+'</div>':'');
+}
 async function trSaveBooking(){
   var F=trFF, btn=$("ffSave");
   var segs=F.segs.filter(trSegFilled);
@@ -5450,11 +5474,15 @@ async function trSaveBooking(){
       var row={booking_id:bid,seq:k+1,flight_date:g.date||null,flight_year:g.date?+g.date.slice(0,4):(g.year?+g.year:null),airline:g.airline||null,airline_code:g.airline_code||null,
         flight_no:trFlightNo(g.flight_no)||null,from_code:g.from||null,to_code:g.to||null,distance_mi:trSegMiles(g)||null,aircraft:trAircraftCanon(g.aircraft)||null,
         cabin:g.cabin||null,seat:(g.seat||"").trim().toUpperCase()||null,note:g.note||null};
+      var sm={}; F.people.forEach(function(n){ var v=String((g.seats||{})[n]||"").trim().toUpperCase(); if(v) sm[n]=v; });
+      if(Object.keys(sm).length||g.hadSeats) row.seats=Object.keys(sm).length?sm:null;
       if(g.id){ var r2=await fetch(SUPABASE_URL+"/rest/v1/travel_segments?id=eq."+g.id,{method:"PATCH",headers:headers({Prefer:"return=minimal"}),body:JSON.stringify(row)});
         if(!r2.ok) throw new Error("Couldn't save flight "+(k+1)+" ("+r2.status+")"); }
       else news.push(row);
     }
-    if(news.length){ var r3=await fetch(SUPABASE_URL+"/rest/v1/travel_segments",{method:"POST",headers:headers({Prefer:"return=minimal"}),body:JSON.stringify(news)});
+    if(news.length){ var anySeats=news.some(function(x){ return "seats" in x; });
+      if(anySeats) news.forEach(function(x){ if(!("seats" in x)) x.seats=null; });   // every row needs the same keys
+      var r3=await fetch(SUPABASE_URL+"/rest/v1/travel_segments",{method:"POST",headers:headers({Prefer:"return=minimal"}),body:JSON.stringify(news)});
       if(!r3.ok) throw new Error("Couldn't save the flights ("+r3.status+")"); }
     // flights removed in the form (or left completely blank)
     var gone=F.removed.concat(F.segs.filter(function(g){ return g.id&&!trSegFilled(g); }).map(function(g){ return g.id; }));
@@ -5576,6 +5604,45 @@ function trBars(rows,valKey,fmtFn,unit){ // rows: [{label, ...}] -> single-serie
     return '<div class="tr-bar" title="'+esc(r.label+": "+fmtFn(v)+(unit?" "+unit:"")+(r.tip?" · "+r.tip:""))+'"><span class="v">'+(v?esc(fmtFn(v,true)):"")+'</span><i style="height:'+h.toFixed(1)+'%"></i><span class="x">'+esc(r.label)+'</span></div>'; }).join("")+'</div>';
 }
 function trShort(n){ n=Math.round(n||0); return n>=10000?(Math.round(n/1000))+"k":n>=1000?(Math.round(n/100)/10)+"k":String(n); }
+// Window / middle / aisle from the seat letter and the plane. Typical economy layouts, so it's an estimate.
+function trSeatLayout(craft, letter){
+  var a=String(craft||"").toUpperCase();
+  if(/ERJ|135|145/.test(a) && /EMBRAER/.test(a)) return "A|BC";
+  if(/CRJ|E170|E175|E190|E195/.test(a)) return "AC|DF";
+  if(/A220|DASH|ATR|SAAB|1900/.test(a)) return /A220/.test(a)?"AC|DEF":"AB|CD";
+  if(/767/.test(a)) return "AB|CDE|FG";
+  if(/777|787|747|A330|A340|A350|A380|DC-10|MD-11|L-1011|A300|A310/.test(a)) return "ABC|DEFG|HJK";
+  if(!a && letter>"F") return "ABC|DEFG|HJK";
+  return "ABC|DEF";
+}
+function trSeatKind(seat, craft){
+  var m=String(seat||"").toUpperCase().match(/^(\d{1,3})([A-L])$/); if(!m) return null;
+  var L=m[2], lay=trSeatLayout(craft,L), rowL=lay.replace(/\|/g,"");
+  if(rowL.indexOf(L)<0){ return L>rowL.slice(-1) ? "window" : null; }
+  if(L===rowL[0] || L===rowL.slice(-1)) return "window";
+  var blocks=lay.split("|");
+  for(var b=0;b<blocks.length;b++){ var k=blocks[b].indexOf(L); if(k<0) continue;
+    if((k===0&&b>0) || (k===blocks[b].length-1&&b<blocks.length-1)) return "aisle"; return "middle"; }
+  return null;
+}
+function trSeatStats(bks, ids, scope){
+  var P={};
+  trSegs.forEach(function(s){ if(!ids[s.booking_id]) return;
+    var m=s.seats||{}, b=null; for(var i=0;i<bks.length;i++) if(bks[i].id===s.booking_id){ b=bks[i]; break; }
+    var ppl=(b&&b.people)||[];
+    if(s.seat && ppl.length===1 && !m[ppl[0]]){ m=Object.assign({},m); m[ppl[0]]=s.seat; }
+    Object.keys(m).forEach(function(n){ if(scope.indexOf(n)<0) return; var k=trSeatKind(m[n], s.aircraft); if(!k) return;
+      var r=P[n]=P[n]||{window:0,middle:0,aisle:0}; r[k]++; }); });
+  var names=TR_PEOPLE.map(function(x){ return x.n; }).filter(function(n){ return P[n]; });
+  if(!names.length) return '';
+  return '<div class="tr-h">Window, middle or aisle</div><div class="panel" style="overflow-x:auto"><table class="tr-tbl"><tr><th style="text-align:left">Who</th><th>Window</th><th>Middle</th><th>Aisle</th><th style="width:34%"></th></tr>'+
+    names.map(function(n){ var r=P[n], t=r.window+r.middle+r.aisle;
+      function w(v){ return (v/t*100).toFixed(1)+'%'; }
+      return '<tr><td style="text-align:left"><span class="tr-pc"><i style="background:'+trColor(n)+'"></i>'+esc(n)+'</span></td>'+
+        '<td class="num">'+r.window+'</td><td class="num">'+r.middle+'</td><td class="num">'+r.aisle+'</td>'+
+        '<td><span class="tr-wma"><i style="width:'+w(r.window)+';background:var(--teal)" title="window"></i><i style="width:'+w(r.middle)+';background:var(--gold)" title="middle"></i><i style="width:'+w(r.aisle)+';background:var(--slate)" title="aisle"></i></span></td></tr>';
+    }).join("")+'</table><div class="muted" style="padding:8px 14px 12px"><span class="tr-pc" style="margin-right:10px"><i style="background:var(--teal)"></i>window</span><span class="tr-pc" style="margin-right:10px"><i style="background:var(--gold)"></i>middle</span><span class="tr-pc" style="margin-right:14px"><i style="background:var(--slate)"></i>aisle</span>Worked out from the seat letter and the plane, using typical economy layouts, so a few seats may land in the wrong column.</div></div>';
+}
 function trTopList(title,arr,fmt){
   return '<div class="panel tr-top5"><div class="tr-h" style="margin:0;padding:11px 14px 6px">'+title+'</div>'+(arr.length?arr.slice(0,8).map(function(a,i){
     var max=arr[0].c||1; return '<div class="tr-top5r"><span class="nm">'+esc(a.n)+'</span><span class="bar"><i style="width:'+(a.c/max*100).toFixed(1)+'%"></i></span><span class="num">'+(fmt?fmt(a.c):a.c)+'</span></div>'; }).join(""):'<div class="muted" style="padding:6px 14px 12px">None yet.</div>')+'</div>';
@@ -5644,6 +5711,7 @@ function trRenderReports(){
     (pKeys.length?pKeys.map(function(k){ var r=P[k]; return '<tr><td>'+(k==="__none"?'<span class="muted">Untagged</span>':esc(PN[k]))+'</td><td class="num">'+r.trips+'</td><td class="num">'+r.flights+'</td><td class="num">'+trN(r.miles)+'</td>'+
       '<td><span class="tr-hbar"><i style="width:'+(r.miles/maxMi*100).toFixed(1)+'%"></i></span></td><td class="num">'+(r.usd?trMoney(r.usd,"USD"):"—")+'</td><td class="num">'+(r.pts?trN(r.pts):"—")+'</td></tr>'; }).join("")
       :'<tr><td colspan="7" class="muted" style="text-align:left">No bookings match.</td></tr>')+'</table></div>';
+  var seatHtml=trSeatStats(bks, ids, scope);
   var tops='<div class="tr-rgrid3">'+trTopList("Top destinations",dests)+trTopList("Airlines (flights)",airlines)+trTopList("Miles by airline",airlineMiles,trN)+trTopList("Airports",airports)+trTopList("Routes",routes)+trTopList("Aircraft",aircraft)+'</div>';
   var cy=Object.keys(byYr).sort(function(a,b){ return b-a; });
   var newco='<div class="tr-h">New countries by year</div><div class="panel">'+(cy.length||undated.length?cy.map(function(y){ return '<div class="tr-cyr"><b>'+y+'</b><span>'+byYr[y].sort().map(esc).join(", ")+'</span></div>'; }).join("")+
@@ -5668,7 +5736,7 @@ function trRenderReports(){
   var exp='<div class="tr-h">Export</div><div class="panel" style="padding:12px 14px"><div class="row wrapf" style="gap:8px">'+
     '<button class="btn" id="exFlights">Flights (CSV)</button><button class="btn" id="exBookings">Bookings (CSV)</button><button class="btn" id="exPlaces">Places (CSV)</button><button class="btn" id="exJson">Full backup (JSON)</button></div>'+
     '<div class="muted" style="margin-top:8px">Exports include everything for the whole family, not just the filters above. CSV files open in Excel, Numbers or Google Sheets.</div></div>';
-  host.innerHTML=filt+tiles+charts+ptable+tops+newco+ttable+tagAdmin+exp;
+  host.innerHTML=filt+tiles+charts+ptable+tops+seatHtml+newco+ttable+tagAdmin+exp;
   $("rpFrom").addEventListener("change",function(){ trRep.from=this.value; trRenderReports(); });
   $("rpTo").addEventListener("change",function(){ trRep.to=this.value; trRenderReports(); });
   host.querySelectorAll("[data-rpp]").forEach(function(b){ b.addEventListener("click",function(){ var k=this.getAttribute("data-rpp"), i=trRep.tags.indexOf(k);
